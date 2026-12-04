@@ -15,11 +15,16 @@ var EINSTELLUNGEN = {
   interneDomains: [],
   // Kennung des Knopfs „Vorgang eintragen“ aus der manifest.xml
   knopfId: "vorgangEintragenKnopf",
+  // Testphase: technische Fehler des Add-ins als Hinweis anzeigen (sonst geht die Mail bei einem Fehler einfach raus)
+  diagnose: true,
+  // so lange wird höchstens auf Outlook gewartet
+  wartezeitMs: 4000,
 };
 
 var VorgangsPruefung = (function () {
-  // dieselbe Schreibweise, die das Flottenportal als sicheren Treffer wertet
-  var VORGANG = /\b(?:VG|Vorgang)\s*(?:Nr\.?|Nummer)?\s*[:.]?\s*\d{6,}/i;
+  // dieselbe Schreibweise, die das Flottenportal als sicheren Treffer wertet.
+  // Nummer: Jahr + vier Ziffern (20260000), bei Reparaturen eine 1 davor (120260000)
+  var VORGANG = /\b(?:VG|Vorgang)\s*(?:Nr\.?|Nummer)?\s*[:.]?\s*1?20\d{6}(?!\d)/i;
   // Wort + Zahl (1–3 Stellen, wahlweise mit Buchstabe): „Hauptstr. 12“, „Am Markt 5a“
   var STRASSE = /([A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß\-]{2,}\.?) (\d{1,3}) ?([A-Za-z])?(?=$|[\s,;)\/\-–])/g;
   // Wörter, hinter denen eine Zahl keine Hausnummer ist
@@ -75,7 +80,7 @@ var VorgangsPruefung = (function () {
   /** „20260000“ oder „VG 20260000“ → „VG 20260000“; sonst leer */
   function vorgangsKennung(eingabe) {
     var ziffern = String(eingabe || "").replace(/^\s*(?:VG|Vorgang)\s*(?:Nr\.?|Nummer)?\s*[:.]?\s*/i, "").trim();
-    return /^\d{6,}$/.test(ziffern) ? "VG " + ziffern : "";
+    return /^1?20\d{6}$/.test(ziffern) ? "VG " + ziffern : "";
   }
 
   /** hängt die Angabe an den Betreff an (höchstens 255 Zeichen, nichts doppelt) */
@@ -108,16 +113,6 @@ function interneDomains() {
   return eigene ? [eigene] : [];
 }
 
-/** liest ein Feld der Mail; bei einem Fehler wird mit dem Ersatzwert weitergemacht */
-function lies(feld, ersatz, weiter, art) {
-  var fertig = function (ergebnis) {
-    weiter(ergebnis.status === Office.AsyncResultStatus.Succeeded ? ergebnis.value : ersatz);
-  };
-  if (!feld) return weiter(ersatz);
-  if (art) feld.getAsync(art, fertig);
-  else feld.getAsync(fertig);
-}
-
 function adressen(liste) {
   var aus = [];
   for (var i = 0; i < (liste || []).length; i++) aus.push(liste[i].emailAddress);
@@ -126,33 +121,77 @@ function adressen(liste) {
 
 /** wird von Outlook beim Klick auf „Senden“ aufgerufen */
 function vorSendenPruefen(ereignis) {
-  try {
-    var mail = Office.context.mailbox.item;
-    lies(mail.to, [], function (an) {
-      lies(mail.cc, [], function (cc) {
-        lies(mail.bcc, [], function (bcc) {
-          lies(mail.subject, "", function (betreff) {
-            lies(mail.body, "", function (text) {
-              var ergebnis = VorgangsPruefung.pruefe(
-                { empfaenger: adressen(an).concat(adressen(cc), adressen(bcc)), betreff: betreff, text: text },
-                interneDomains(),
-              );
-              if (ergebnis.ok) return ereignis.completed({ allowEvent: true });
-              ereignis.completed({
-                allowEvent: false,
-                errorMessage: HINWEIS,
-                // ab Outlook-Stand „Mailbox 1.14“: Knopf öffnet das Seitenfenster zum Eintragen
-                cancelLabel: "Vorgang eintragen",
-                commandId: EINSTELLUNGEN.knopfId,
-              });
-            }, Office.CoercionType.Text);
-          });
-        });
-      });
+  var erledigt = false;
+  var uhr = null;
+  var offen = ["an", "cc", "bcc", "betreff", "text"];
+  var werte = { an: [], cc: [], bcc: [], betreff: "", text: "" };
+
+  // antwortet Outlook genau einmal; nimmt Outlook die Zusatzangaben nicht an, dann ohne sie
+  var beende = function (antwort) {
+    if (erledigt) return;
+    erledigt = true;
+    if (uhr !== null) clearTimeout(uhr);
+    try {
+      ereignis.completed(antwort);
+    } catch (fehler) {
+      ereignis.completed(antwort.allowEvent ? { allowEvent: true } : { allowEvent: false, errorMessage: antwort.errorMessage });
+    }
+  };
+
+  // ein Fehler im Add-in darf das Senden nicht verhindern – außer in der Testphase, da wird er angezeigt
+  var stoerung = function (text) {
+    if (EINSTELLUNGEN.diagnose) beende({ allowEvent: false, errorMessage: "Vorgangs-Prüfung, technischer Fehler: " + text });
+    else beende({ allowEvent: true });
+  };
+
+  var entscheide = function () {
+    var ergebnis = VorgangsPruefung.pruefe(
+      { empfaenger: adressen(werte.an).concat(adressen(werte.cc), adressen(werte.bcc)), betreff: werte.betreff, text: werte.text },
+      interneDomains()
+    );
+    if (ergebnis.ok) return beende({ allowEvent: true });
+    beende({
+      allowEvent: false,
+      errorMessage: HINWEIS,
+      // ab Outlook-Stand „Mailbox 1.14“: Knopf öffnet das Seitenfenster zum Eintragen
+      cancelLabel: "Vorgang eintragen",
+      commandId: EINSTELLUNGEN.knopfId,
+      contextData: JSON.stringify({ grund: ergebnis.grund }),
     });
+  };
+
+  // liest ein Feld der Mail; schlägt das fehl, bleibt der leere Ausgangswert
+  var hole = function (name, feld, art) {
+    var fertig = function (ergebnis) {
+      try {
+        if (ergebnis && ergebnis.status === Office.AsyncResultStatus.Succeeded && ergebnis.value) werte[name] = ergebnis.value;
+        var i = offen.indexOf(name);
+        if (i >= 0) offen.splice(i, 1);
+        if (!offen.length && !erledigt) entscheide();
+      } catch (fehler) {
+        stoerung(String((fehler && fehler.message) || fehler));
+      }
+    };
+    if (!feld) return fertig(null);
+    if (art) feld.getAsync(art, fertig);
+    else feld.getAsync(fertig);
+  };
+
+  try {
+    // Outlook wartet sonst mit „dauert länger als erwartet“, wenn eine Abfrage nie antwortet
+    if (typeof setTimeout === "function") {
+      uhr = setTimeout(function () {
+        stoerung("keine Antwort von Outlook auf: " + offen.join(", "));
+      }, EINSTELLUNGEN.wartezeitMs);
+    }
+    var mail = Office.context.mailbox.item;
+    hole("an", mail.to);
+    hole("cc", mail.cc);
+    hole("bcc", mail.bcc);
+    hole("betreff", mail.subject);
+    hole("text", mail.body, Office.CoercionType.Text);
   } catch (fehler) {
-    // ein Fehler im Add-in darf nie das Senden verhindern
-    ereignis.completed({ allowEvent: true });
+    stoerung(String((fehler && fehler.message) || fehler));
   }
 }
 

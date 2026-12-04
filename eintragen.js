@@ -26,7 +26,7 @@ Office.onReady(function () {
 
   feld("nummerKnopf").onclick = function () {
     var kennung = VorgangsPruefung.vorgangsKennung(feld("nummer").value);
-    if (!kennung) return melde("Die Vorgangsnummer besteht nur aus Ziffern (mindestens 6).", false);
+    if (!kennung) return melde("Die Vorgangsnummer hat 8 Ziffern und beginnt mit dem Jahr (z. B. 20260000), bei Reparaturen steht eine 1 davor.", false);
     inDenBetreff(kennung);
   };
 
