@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=Edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vorgang eintragen</title>
+    <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+    <script src="pruefung.js"></script>
+    <script src="eintragen.js"></script>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 16px; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; color: #1f2a33; background: #fff; }
+      h1 { font-size: 17px; margin: 0 0 4px; }
+      h2 { font-size: 14px; margin: 0 0 8px; }
+      p { margin: 0 0 12px; color: #55626e; }
+      section { border: 1px solid #d5dbe1; border-radius: 6px; padding: 12px; margin-bottom: 12px; }
+      label { display: block; font-size: 12px; color: #55626e; margin: 8px 0 2px; }
+      input { width: 100%; padding: 7px 8px; font: inherit; border: 1px solid #9aa6b1; border-radius: 4px; }
+      input:focus { outline: 2px solid #1d5c8a; outline-offset: 1px; }
+      button { margin-top: 12px; width: 100%; padding: 8px; font: inherit; font-weight: 600; color: #fff; background: #1d5c8a; border: 0; border-radius: 4px; cursor: pointer; }
+      button:hover { background: #17496e; }
+      .oder { text-align: center; color: #55626e; margin: -2px 0 10px; }
+      #meldung { min-height: 20px; margin: 0; }
+      #meldung.gut { color: #1b6e3c; }
+      #meldung.schlecht { color: #a32020; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #1f1f1f; color: #eceff1; }
+        p, label, .oder { color: #b3bcc4; }
+        section { border-color: #4a525a; }
+        input { background: #2a2a2a; color: inherit; border-color: #6b757e; }
+        #meldung.gut { color: #7fd6a2; }
+        #meldung.schlecht { color: #ff9d9d; }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Vorgang eintragen</h1>
+    <p>Die Angabe wird an den Betreff angehängt. So lässt sich die Mail später dem Vorgang zuordnen.</p>
+
+    <section>
+      <h2>Es gibt einen Vorgang</h2>
+      <label for="nummer">Vorgangsnummer</label>
+      <input id="nummer" inputmode="numeric" autocomplete="off" placeholder="z. B. 20260000" />
+      <button id="nummerKnopf" type="button">Nummer in den Betreff</button>
+    </section>
+
+    <div class="oder">oder</div>
+
+    <section>
+      <h2>Noch kein Vorgang</h2>
+      <label for="kunde">Kundenname</label>
+      <input id="kunde" autocomplete="off" />
+      <label for="strasse">Straße und Hausnummer</label>
+      <input id="strasse" autocomplete="off" placeholder="z. B. Hauptstr. 12" />
+      <label for="ort">Ort</label>
+      <input id="ort" autocomplete="off" />
+      <button id="adresseKnopf" type="button">Kunde und Adresse in den Betreff</button>
+    </section>
+
+    <p id="meldung" role="status" aria-live="polite"></p>
+  </body>
+</html>
