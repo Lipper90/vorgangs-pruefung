@@ -25,6 +25,9 @@ var VorgangsPruefung = (function () {
   // dieselbe Schreibweise, die das Flottenportal als sicheren Treffer wertet.
   // Nummer: Jahr + vier Ziffern (20260000), bei Reparaturen eine 1 davor (120260000)
   var VORGANG = /\b(?:VG|Vorgang)\s*(?:Nr\.?|Nummer)?\s*[:.]?\s*1?20\d{6}(?!\d)/i;
+  // Kennwort im Betreff für Mails, die zu keinem Kunden gehören (Lieferanten, Behörden, Bewerber …)
+  var KENNWORT = "[kein Vorgang]";
+  var KEIN_VORGANG = /\[\s*kein\s+vorgang\s*\]/i;
   // Wort + Zahl (1–3 Stellen, wahlweise mit Buchstabe): „Hauptstr. 12“, „Am Markt 5a“
   var STRASSE = /([A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß\-]{2,}\.?) (\d{1,3}) ?([A-Za-z])?(?=$|[\s,;)\/\-–])/g;
   // Wörter, hinter denen eine Zahl keine Hausnummer ist
@@ -74,6 +77,7 @@ var VorgangsPruefung = (function () {
     if (!gehtNachAussen(mail.empfaenger || [], interneDomains)) return { ok: true, grund: "intern" };
     if (istVorgangGenannt(mail.betreff) || istVorgangGenannt(mail.text)) return { ok: true, grund: "vorgang" };
     if (hatStrasseMitHausnummer(mail.betreff)) return { ok: true, grund: "adresse" };
+    if (KEIN_VORGANG.test(String(mail.betreff || ""))) return { ok: true, grund: "kein-vorgang" };
     return { ok: false, grund: "fehlt" };
   }
 
@@ -99,13 +103,15 @@ var VorgangsPruefung = (function () {
     pruefe: pruefe,
     vorgangsKennung: vorgangsKennung,
     betreffMit: betreffMit,
+    kennwort: KENNWORT,
   };
 })();
 
 var HINWEIS =
   "Diese Mail geht an einen Empfänger außerhalb des Betriebs, nennt aber keinen Vorgang. " +
   "Bitte die Vorgangsnummer in den Betreff schreiben (z. B. „VG 20260000“) – " +
-  "oder, wenn es noch keinen Vorgang gibt, Kundenname und Adresse mit Hausnummer.";
+  "oder, wenn es noch keinen Vorgang gibt, Kundenname und Adresse mit Hausnummer. " +
+  "Gehört die Mail zu keinem Kunden, „[kein Vorgang]“ in den Betreff schreiben.";
 
 function interneDomains() {
   if (EINSTELLUNGEN.interneDomains.length) return EINSTELLUNGEN.interneDomains;

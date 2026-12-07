@@ -39,6 +39,10 @@ Office.onReady(function () {
     inDenBetreff([kunde, strasse, ort].filter(Boolean).join(", "));
   };
 
+  feld("keinVorgangKnopf").onclick = function () {
+    inDenBetreff(VorgangsPruefung.kennwort);
+  };
+
   feld("nummer").onkeydown = function (e) {
     if (e.key === "Enter") feld("nummerKnopf").click();
   };
