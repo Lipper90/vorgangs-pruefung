@@ -10,6 +10,16 @@
  * versteht nur älteres JavaScript: kein async/await, kein import, kein Lookbehind.
  */
 
+var FASSUNG = "2026-12-07c";
+
+/** schreibt in die Browser-Konsole (F12), ohne Mailinhalte – nur Ablauf und Fehler */
+function protokoll(text) {
+  try {
+    if (typeof console !== "undefined" && console.log) console.log("[Vorgangs-Prüfung " + FASSUNG + "] " + text);
+  } catch (e) {}
+}
+protokoll("Skript geladen");
+
 var EINSTELLUNGEN = {
   // Mail-Domains des Betriebs, z. B. ["firma.de"]. Leer = die Domain des angemeldeten Postfachs.
   interneDomains: [],
@@ -136,6 +146,7 @@ function vorSendenPruefen(ereignis) {
   var beende = function (antwort) {
     if (erledigt) return;
     erledigt = true;
+    protokoll("Antwort an Outlook: " + (antwort.allowEvent ? "senden" : "anhalten"));
     if (uhr !== null) clearTimeout(uhr);
     try {
       ereignis.completed(antwort);
@@ -146,6 +157,7 @@ function vorSendenPruefen(ereignis) {
 
   // ein Fehler im Add-in darf das Senden nicht verhindern – außer in der Testphase, da wird er angezeigt
   var stoerung = function (text) {
+    protokoll("Fehler: " + text);
     if (EINSTELLUNGEN.diagnose) beende({ allowEvent: false, errorMessage: "Vorgangs-Prüfung, technischer Fehler: " + text });
     else beende({ allowEvent: true });
   };
@@ -155,6 +167,7 @@ function vorSendenPruefen(ereignis) {
       { empfaenger: adressen(werte.an).concat(adressen(werte.cc), adressen(werte.bcc)), betreff: werte.betreff, text: werte.text },
       interneDomains()
     );
+    protokoll("Ergebnis: " + ergebnis.grund);
     if (ergebnis.ok) return beende({ allowEvent: true });
     beende({
       allowEvent: false,
@@ -171,6 +184,7 @@ function vorSendenPruefen(ereignis) {
     var fertig = function (ergebnis) {
       try {
         if (ergebnis && ergebnis.status === Office.AsyncResultStatus.Succeeded && ergebnis.value) werte[name] = ergebnis.value;
+        protokoll("gelesen: " + name + (ergebnis && ergebnis.status === Office.AsyncResultStatus.Succeeded ? "" : " (fehlgeschlagen)"));
         var i = offen.indexOf(name);
         if (i >= 0) offen.splice(i, 1);
         if (!offen.length && !erledigt) entscheide();
@@ -183,6 +197,7 @@ function vorSendenPruefen(ereignis) {
     else feld.getAsync(fertig);
   };
 
+  protokoll("Senden geklickt, Prüfung beginnt");
   try {
     // Outlook wartet sonst mit „dauert länger als erwartet“, wenn eine Abfrage nie antwortet
     if (typeof setTimeout === "function") {
@@ -203,4 +218,7 @@ function vorSendenPruefen(ereignis) {
 
 if (typeof Office !== "undefined" && Office.actions) {
   Office.actions.associate("vorSendenPruefen", vorSendenPruefen);
+  protokoll("bei Outlook angemeldet");
+} else {
+  protokoll("Office.actions fehlt – Prüfung nicht angemeldet");
 }
